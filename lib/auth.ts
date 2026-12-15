@@ -42,13 +42,18 @@ function getSecret() {
       return new TextEncoder().encode(process.env.TAUTIK_SECRET);
     }
     const file = path.join(DATA_DIR, "secret.key");
-    await fs.mkdir(DATA_DIR, { recursive: true });
     try {
-      await fs.writeFile(file, randomBytes(32).toString("hex"), { flag: "wx", mode: 0o600 });
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+      await fs.mkdir(DATA_DIR, { recursive: true });
+      try {
+        await fs.writeFile(file, randomBytes(32).toString("hex"), { flag: "wx", mode: 0o600 });
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+      }
+      return new TextEncoder().encode((await fs.readFile(file, "utf8")).trim());
+    } catch {
+      // hosting serverless (mis. Vercel) punya sistem berkas baca-saja
+      throw new Error("TAUTIK_SECRET belum diatur dan data/secret.key tidak bisa dibuat. Isi TAUTIK_SECRET (minimal 32 karakter).");
     }
-    return new TextEncoder().encode((await fs.readFile(file, "utf8")).trim());
   })());
 }
 

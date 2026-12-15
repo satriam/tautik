@@ -229,3 +229,17 @@ test("kedaluwarsa: trial", dbOpts, async () => {
   assert.deepEqual(await hitLink(l.code), { expired: true });
   assert.equal((await getLink(l.code, o))?.clicks, 0);
 });
+
+test("trial tidak butuh database (tetap jalan walau DATABASE_URL kosong)", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const env = { ...process.env };
+  delete env.DATABASE_URL;
+  const script = `
+    import { startTrial } from "./lib/trial.ts";
+    import { createLink, hitLink } from "./lib/links.ts";
+    const o = { kind: "trial", token: startTrial() };
+    const l = await createLink("https://tanpa-db.com/", o);
+    console.log(JSON.stringify(await hitLink(l.code, { ref: "Langsung", dev: "Desktop", br: "Chrome", country: "ID" })));`;
+  const out = execFileSync(process.execPath, ["--experimental-strip-types", "--input-type=module", "-e", script], { env, encoding: "utf8" });
+  assert.equal(out.trim(), JSON.stringify({ url: "https://tanpa-db.com/" }));
+});

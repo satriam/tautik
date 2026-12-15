@@ -63,8 +63,9 @@ export async function createLink(url: string, owner: Owner, ttlMs: number | null
       return existing;
     }
     if (s.links.length >= TRIAL_MAX_LINKS) return null;
+    // mode percobaan tidak menyentuh database; peluang bentrok dengan kode akun ~1/57^6, dan kode akun menang saat redirect
     let code = newCode();
-    while (findTrialLink(code) || (await run("SELECT 1 FROM links WHERE code = $1", [code])).rowCount) code = newCode();
+    while (findTrialLink(code)) code = newCode();
     const link: Link = { code, url, clicks: 0, createdAt: new Date().toISOString(), expiresAt: expiry(ttlMs)?.toISOString() ?? null, hits: [] };
     s.links.push(link);
     return link;
@@ -89,6 +90,17 @@ export type HitResult = { url: string } | { expired: true } | null;
 
 // Publik: siapa pun yang membuka tautan pendek dialihkan dan kliknya dicatat. Tautan kedaluwarsa tidak dialihkan.
 export async function hitLink(code: string, meta?: Omit<Hit, "t">): Promise<HitResult> {
+  const t = findTrialLink(code); // memori dulu: murah, dan tautan percobaan tetap jalan walau database mati
+  if (t) {
+    if (isExpired(t)) return { expired: true };
+    t.clicks++;
+    if (meta) {
+      const hits = (t.hits ??= []);
+      hits.push({ t: Date.now(), ...meta });
+      if (hits.length > TRIAL_MAX_HITS) hits.splice(0, hits.length - TRIAL_MAX_HITS);
+    }
+    return { url: t.url };
+  }
   const row = (
     await run<{ url: string }>(
       "UPDATE links SET clicks = clicks + 1 WHERE code = $1 AND (expires_at IS NULL OR expires_at > now()) RETURNING url",
@@ -101,18 +113,7 @@ export async function hitLink(code: string, meta?: Omit<Hit, "t">): Promise<HitR
     }
     return { url: row.url };
   }
-  if ((await run("SELECT 1 FROM links WHERE code = $1", [code])).rowCount) return { expired: true };
-
-  const t = findTrialLink(code);
-  if (!t) return null;
-  if (isExpired(t)) return { expired: true };
-  t.clicks++;
-  if (meta) {
-    const hits = (t.hits ??= []);
-    hits.push({ t: Date.now(), ...meta });
-    if (hits.length > TRIAL_MAX_HITS) hits.splice(0, hits.length - TRIAL_MAX_HITS);
-  }
-  return { url: t.url };
+  return (await run("SELECT 1 FROM links WHERE code = $1", [code])).rowCount ? { expired: true } : null;
 }
 
 export async function deleteLink(code: string, owner: Owner): Promise<boolean> {

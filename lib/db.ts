@@ -36,7 +36,9 @@ function open() {
   if (!url) throw new Error("DATABASE_URL belum diatur (lihat .env.example)");
   // TAUTIK_DB_SCHEMA: dipakai tes agar data uji terpisah di skema sendiri
   const schema = process.env.TAUTIK_DB_SCHEMA;
-  const pool = new Pool({ connectionString: url, max: 10, ...(schema && { options: `-c search_path=${schema}` }) });
+  // serverless (Vercel): satu koneksi per instance agar database tidak kehabisan koneksi
+  const max = Number(process.env.TAUTIK_DB_POOL) || (process.env.VERCEL ? 1 : 10);
+  const pool = new Pool({ connectionString: url, max, ...(schema && { options: `-c search_path=${schema}` }) });
   const ready = (async () => {
     if (schema) await pool.query(`CREATE SCHEMA IF NOT EXISTS ${schema}`);
     await pool.query(SCHEMA);

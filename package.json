@@ -10,6 +10,7 @@
     "test": "node --experimental-strip-types --env-file-if-exists=.env.local --test tests/"
   },
   "dependencies": {
+    "@sentry/nextjs": "^11.27.0",
     "geoip-country": "^5.0.202612121227",
     "jose": "^6.3.1",
     "next": "16.5.1",
